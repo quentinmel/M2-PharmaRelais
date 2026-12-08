@@ -9,19 +9,31 @@ npm install
 npm run dev
 ```
 
-Le front utilise le proxy Vite pour joindre les API; il n'appelle pas directement Prism.
+Le front utilise le proxy Vite pour joindre l'API sur le port 4010. Il n'appelle pas Prism.
 Le serveur Vite et son mode preview posent une CSP sans script/style inline. En déploiement,
 le serveur HTTP doit appliquer les mêmes en-têtes de sécurité et réécrire les routes de l'app
 vers `index.html`.
 
-## Mocks API
+## API
 
-Dans deux terminaux séparés :
+Dans un terminal :
 
 ```sh
-npx @stoplight/prism-cli mock -p 4010 pharmarelais-comptoir.openapi.json
-npx @stoplight/prism-cli mock -p 4012 medislot-medecin.openapi.json
+npm run server
 ```
+
+Puis `npm run dev` dans un autre. Le serveur garde les ordonnances en mémoire.
+
+Cookies, une fois dans la console du navigateur :
+
+```js
+document.cookie = "SESSION=essai; path=/"
+document.cookie = "SESSION_PRO=essai; path=/"
+```
+
+`SESSION=preparateur` ouvre le comptoir en tant que Léo Garcia. `SESSION=essai` est Nadia Benali, pharmacienne.
+
+Codes : `K7QM3XWP9TDA` (Camille, à délivrer), `M4RN7B2K8QWP` (Hugo, renouvellement trop tôt), `YN5F3R2D7HQA` (Yanis, en attente), `N3S8M2C4H6QP` (Inès, expirée).
 
 Écrans disponibles :
 
