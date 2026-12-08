@@ -1,0 +1,11 @@
+Scan OWASP ZAP du contrat comptoir (Prism sur 0.0.0.0:4010, cookie SESSION injecté).
+FAIL-NEW: 0  WARN-NEW: 2  PASS: 118
+ZAP ne voit ni le rôle, ni la limite d'essais, ni la double délivrance : Prism n'a pas d'état.
+
+X-Content-Type-Options Header Missing [10021], sur GET /api/comptoir/moi.
+Origine : Prism. Le contrat décrit le corps JSON, pas cet en-tête, et le front ne peut pas l'ajouter à la réponse.
+Le vrai back doit envoyer X-Content-Type-Options: nosniff sur toutes les réponses, avec le Content-Type déjà déclaré (application/json ou application/problem+json).
+
+Cross-Domain Misconfiguration [10098], sur /moi, /recherche, /delivrance et /demande-validation.
+Origine : Prism, qui répond Access-Control-Allow-Origin: * avec Access-Control-Allow-Credentials: true. Ce n'est pas une route du contrat.
+Le vrai back ne doit pas ouvrir le CORS en joker. Le comptoir est sur la même origine (proxy /api) : pas d'en-tête CORS, ou une origine explicite, jamais * avec le cookie SESSION.
