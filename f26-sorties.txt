@@ -1,0 +1,38 @@
+Exercice F26, dépôt jetable /tmp/pharmarelais-essai-fuite (copie du front, pas ce dépôt).
+ghcr.io/gitleaks/gitleaks a répondu 403. Les scans utilisent l'image Docker Hub zricethezav/gitleaks, le même outil, avec --redact.
+
+Étape 3. Secret dans le JavaScript compilé :
+grep -o "mslt_[A-Za-z0-9]*" dist/assets/*.js
+→ une correspondance (valeur masquée ici).
+Contexte dans le bundle :
+n["X-MediSlot-Secret"]="…"
+
+Étape 4. Règles par défaut.
+gitleaks dir .env --redact
+→ RuleID: generic-api-key  leaks found: 1
+gitleaks dir dist --redact
+→ no leaks found
+
+Pourquoi .env et pas dist, alors que le secret y est en clair :
+dans .env la ligne est VITE_MEDISLOT_SECRET=<valeur>. La règle generic-api-key
+reconnaît le mot SECRET collé à un « = ». Dans dist, Vite a remplacé la variable
+par la chaîne, et ce qui entoure la valeur est ]="…" : entre le mot Secret et
+le « = » il reste "]. La règle par défaut ne reconnaît pas cette forme. Elle
+ne connaît pas non plus le préfixe mslt_.
+
+Étape 5. Règle MediSlot (.gitleaks.toml), scan de dist :
+→ RuleID: medislot-secret-client  leaks found: 1
+→ File: dist/assets/index-DdhxCrwD.js
+
+Étape 6. .env retiré du suivi (commit « retire .env »), scan de l'historique :
+→ File: .env  Commit: ff35233 « ajout du secret »  RuleID: medislot-secret-client  leaks found: 1
+Le fichier n'est plus dans le dépôt, il est encore dans l'historique. Un secret
+poussé est compromis : on le révoque chez MediSlot et on en demande un nouveau.
+
+Étape 7. Ligne X-MediSlot-Secret retirée, src/api.js et .env supprimés, rebuild,
+scan de dist avec .gitleaks.toml :
+→ grep : aucune correspondance
+→ no leaks found
+
+Le secret OAuth de la pharmacie n'a rien à faire dans le front. Il reste dans
+le back PharmaRelais, qui l'échange contre un jeton.
