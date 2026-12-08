@@ -1,0 +1,331 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "MediSlot Médecin",
+    "version": "1.0.0",
+    "license": {
+      "name": "MIT",
+      "identifier": "MIT"
+    },
+    "description": "API de l'écran 5, MediSlot Pro. Le cookie SESSION_PRO identifie le médecin connecté : aucun champ ni paramètre ne permet de choisir un autre prescripteur. La liste ne contient pas le nom de la pharmacie. Le motif d'annulation reste chez MediSlot."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:4012"
+    }
+  ],
+  "security": [
+    {
+      "sessionPro": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "Medecin",
+      "description": "Suivi et annulation des ordonnances du médecin connecté."
+    }
+  ],
+  "paths": {
+    "/api/medecin/ordonnances": {
+      "get": {
+        "tags": ["Medecin"],
+        "operationId": "listerOrdonnancesMedecin",
+        "summary": "Lister les ordonnances du médecin connecté",
+        "description": "Uniquement les ordonnances de l'auteur de la session. Pas de paramètre médecin, pas de nom de pharmacie.",
+        "parameters": [
+          {
+            "name": "statut",
+            "in": "query",
+            "required": false,
+            "description": "Filtre facultatif. Absent : toutes les ordonnances du médecin connecté.",
+            "schema": {
+              "type": "string",
+              "enum": ["EN_ATTENTE", "DELIVREE", "EXPIREE", "ANNULEE"]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ordonnances du médecin connecté.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrdonnanceMedecin"
+                  }
+                },
+                "examples": {
+                  "toutes": {
+                    "summary": "Toutes",
+                    "value": [
+                      {
+                        "id": "6f1c2a9e-4b7d-4e2a-9c3f-1d8e5b7a2c40",
+                        "patient": "Camille Leroy",
+                        "emiseLe": "2026-12-08",
+                        "statut": "DELIVREE",
+                        "delivreeLe": "2026-12-09T17:42:00+01:00"
+                      },
+                      {
+                        "id": "9a4e1c7b-2d5f-4b8a-b3e6-0c1d2e3f4a5b",
+                        "patient": "Yanis Ferrand",
+                        "emiseLe": "2026-12-02",
+                        "statut": "EN_ATTENTE"
+                      },
+                      {
+                        "id": "8c5d6e7f-1a2b-4c3d-9e8f-7a6b5c4d3e2f",
+                        "patient": "Inès Marchand",
+                        "emiseLe": "2026-09-03",
+                        "statut": "EXPIREE"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Session"
+          }
+        }
+      }
+    },
+    "/api/medecin/ordonnances/{id}/annulation": {
+      "post": {
+        "tags": ["Medecin"],
+        "operationId": "annulerOrdonnance",
+        "summary": "Annuler une ordonnance",
+        "description": "Le médecin est celui de la session. Une ordonnance déjà délivrée ne s'annule plus. L'ordonnance d'un autre médecin répond 404, comme une ordonnance inexistante. Le motif médical ne sort pas vers le comptoir.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrdonnanceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Annulation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ordonnance annulée.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnulationResultat"
+                },
+                "examples": {
+                  "annulee": {
+                    "value": {
+                      "id": "9a4e1c7b-2d5f-4b8a-b3e6-0c1d2e3f4a5b",
+                      "statut": "ANNULEE",
+                      "annuleeLe": "2026-12-08T11:05:00+01:00",
+                      "delivrancesAnnulees": 1
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalide"
+          },
+          "401": {
+            "$ref": "#/components/responses/Session"
+          },
+          "404": {
+            "$ref": "#/components/responses/Introuvable"
+          },
+          "409": {
+            "description": "Déjà délivrée : l'annulation est refusée.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Probleme"
+                },
+                "examples": {
+                  "dejaDelivree": {
+                    "summary": "Déjà délivrée",
+                    "value": {
+                      "type": "/erreurs/deja-delivree",
+                      "title": "Cette ordonnance a déjà été délivrée.",
+                      "status": 409
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "sessionPro": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "SESSION_PRO",
+        "description": "Session du médecin connecté. C'est elle qui fixe le prescripteur, jamais le corps de la requête."
+      }
+    },
+    "parameters": {
+      "OrdonnanceId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "Identifiant UUID de l'ordonnance.",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    },
+    "schemas": {
+      "OrdonnanceMedecin": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "patient", "emiseLe", "statut"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient": {
+            "type": "string"
+          },
+          "emiseLe": {
+            "type": "string",
+            "format": "date"
+          },
+          "statut": {
+            "type": "string",
+            "enum": ["EN_ATTENTE", "DELIVREE", "EXPIREE", "ANNULEE"]
+          },
+          "delivreeLe": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "annuleeLe": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Annulation": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["motif"],
+        "properties": {
+          "motif": {
+            "type": "string",
+            "enum": [
+              "ERREUR_POSOLOGIE",
+              "ERREUR_MEDICAMENT",
+              "TRAITEMENT_ARRETE",
+              "INTERACTION",
+              "ERREUR_PATIENT",
+              "AUTRE"
+            ]
+          },
+          "commentaire": {
+            "type": "string",
+            "description": "Commentaire libre facultatif. Reste chez MediSlot, n'est pas transmis au comptoir."
+          }
+        }
+      },
+      "AnnulationResultat": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "statut", "annuleeLe", "delivrancesAnnulees"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "statut": {
+            "type": "string",
+            "const": "ANNULEE"
+          },
+          "annuleeLe": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "delivrancesAnnulees": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "Probleme": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "title", "status"],
+        "properties": {
+          "type": { "type": "string" },
+          "title": { "type": "string" },
+          "status": { "type": "integer" },
+          "detail": { "type": "string" }
+        }
+      }
+    },
+    "responses": {
+      "Invalide": {
+        "description": "Motif hors liste ou champ interdit (statut, prescripteur, identifiant de médecin).",
+        "content": {
+          "application/problem+json": {
+            "schema": { "$ref": "#/components/schemas/Probleme" },
+            "examples": {
+              "invalide": {
+                "value": {
+                  "type": "/erreurs/invalide",
+                  "title": "Demande invalide",
+                  "status": 400
+                }
+              }
+            }
+          }
+        }
+      },
+      "Session": {
+        "description": "Cookie SESSION_PRO absent ou invalide.",
+        "content": {
+          "application/problem+json": {
+            "schema": { "$ref": "#/components/schemas/Probleme" },
+            "examples": {
+              "session": {
+                "value": {
+                  "type": "/erreurs/session",
+                  "title": "Reconnectez-vous",
+                  "status": 401
+                }
+              }
+            }
+          }
+        }
+      },
+      "Introuvable": {
+        "description": "Ordonnance inexistante, ou écrite par un autre médecin. Les deux cas ont la même réponse.",
+        "content": {
+          "application/problem+json": {
+            "schema": { "$ref": "#/components/schemas/Probleme" },
+            "examples": {
+              "introuvable": {
+                "value": {
+                  "type": "/erreurs/introuvable",
+                  "title": "Aucune ordonnance ne correspond.",
+                  "status": 404
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

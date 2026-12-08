@@ -1,0 +1,492 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "MediSlot Partenaire",
+    "version": "1.0.0",
+    "license": {
+      "name": "MIT",
+      "identifier": "MIT"
+    },
+    "description": "API appelée uniquement par le back PharmaRelais. Chaque pharmacie est un client OAuth 2 distinct (client credentials) : un secret compromis se révoque sans bloquer les autres officines. Le jeton identifie la pharmacie. Le corps de recherche n'accepte que le code, valable dans la pharmacie choisie par la patiente."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:4011"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Partenaire",
+      "description": "Lecture et délivrance d'ordonnances pour une pharmacie."
+    }
+  ],
+  "paths": {
+    "/partner/prescriptions/lookup": {
+      "post": {
+        "tags": ["Partenaire"],
+        "operationId": "lookupPrescription",
+        "summary": "Retrouver une ordonnance par son code",
+        "description": "Scope prescriptions:read. Le corps ne contient pas d'identifiant de pharmacie : le client OAuth du jeton est l'officine.",
+        "security": [
+          {
+            "pharmacie": ["prescriptions:read"]
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeSeul"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ordonnance retrouvée.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrdonnanceComptoir"
+                },
+                "examples": {
+                  "simple": {
+                    "summary": "Ordonnance simple",
+                    "value": {
+                      "id": "6f1c2a9e-4b7d-4e2a-9c3f-1d8e5b7a2c40",
+                      "patient": {
+                        "nom": "Leroy",
+                        "prenom": "Camille",
+                        "dateNaissance": "1991-03-14"
+                      },
+                      "prescripteur": {
+                        "nom": "Dr Julien Roche",
+                        "specialite": "cardiologue",
+                        "rpps": "10000000000"
+                      },
+                      "emiseLe": "2026-12-08",
+                      "valableJusquAu": "2027-03-08",
+                      "lignes": [
+                        {
+                          "medicament": "Bisoprolol 2,5 mg",
+                          "posologie": "1 comprimé le matin",
+                          "duree": "30 jours"
+                        }
+                      ],
+                      "renouvellement": {
+                        "total": 1,
+                        "effectuees": 0,
+                        "prochaineDes": "2026-12-08"
+                      }
+                    }
+                  },
+                  "renouvelable": {
+                    "summary": "Ordonnance à renouveler",
+                    "value": {
+                      "id": "0b7e4d21-8c3a-4f6e-a1d5-7e9c2b4f6a18",
+                      "patient": {
+                        "nom": "Martin",
+                        "prenom": "Hugo",
+                        "dateNaissance": "1958-06-02"
+                      },
+                      "prescripteur": {
+                        "nom": "Dr Julien Roche",
+                        "specialite": "cardiologue",
+                        "rpps": "10000000000"
+                      },
+                      "emiseLe": "2026-11-04",
+                      "valableJusquAu": "2027-02-04",
+                      "lignes": [
+                        {
+                          "medicament": "Metformine 1000 mg",
+                          "posologie": "1 comprimé matin et soir",
+                          "duree": "1 mois, à renouveler 2 fois"
+                        }
+                      ],
+                      "renouvellement": {
+                        "total": 3,
+                        "effectuees": 1,
+                        "prochaineDes": "2026-12-04"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalide"
+          },
+          "401": {
+            "$ref": "#/components/responses/Jeton"
+          },
+          "404": {
+            "$ref": "#/components/responses/Introuvable"
+          },
+          "409": {
+            "$ref": "#/components/responses/DejaDelivree"
+          },
+          "410": {
+            "$ref": "#/components/responses/PlusValable"
+          }
+        }
+      }
+    },
+    "/partner/prescriptions/{id}/dispense": {
+      "post": {
+        "tags": ["Partenaire"],
+        "operationId": "dispensePrescription",
+        "summary": "Enregistrer une délivrance",
+        "description": "Scope prescriptions:dispense. Idempotency-Key : deux envois avec la même clé n'enregistrent qu'une délivrance. Chaque renouvellement mensuel utilise une clé nouvelle. pharmacienRpps est le pharmacien de la session PharmaRelais, pas un prescripteur choisi par le client.",
+        "security": [
+          {
+            "pharmacie": ["prescriptions:dispense"]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrdonnanceId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Dispense"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Délivrance enregistrée.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Delivrance"
+                },
+                "examples": {
+                  "simple": {
+                    "summary": "Délivrance unique",
+                    "value": {
+                      "id": "6f1c2a9e-4b7d-4e2a-9c3f-1d8e5b7a2c40",
+                      "statut": "DELIVREE",
+                      "numero": 1,
+                      "restantes": 0,
+                      "delivreeLe": "2026-12-09T10:42:00+01:00"
+                    }
+                  },
+                  "renouvelable": {
+                    "summary": "Renouvellement enregistré",
+                    "value": {
+                      "id": "0b7e4d21-8c3a-4f6e-a1d5-7e9c2b4f6a18",
+                      "statut": "A_RENOUVELER",
+                      "numero": 2,
+                      "restantes": 1,
+                      "delivreeLe": "2026-12-09T10:42:00+01:00",
+                      "prochaineDes": "2027-01-04"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalide"
+          },
+          "401": {
+            "$ref": "#/components/responses/Jeton"
+          },
+          "404": {
+            "$ref": "#/components/responses/Introuvable"
+          },
+          "409": {
+            "description": "Déjà délivrée, ou renouvellement trop tôt.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Probleme"
+                },
+                "examples": {
+                  "dejaDelivree": {
+                    "summary": "Déjà délivrée",
+                    "value": {
+                      "type": "/erreurs/deja-delivree",
+                      "title": "Cette ordonnance a déjà été délivrée.",
+                      "status": 409
+                    }
+                  },
+                  "tropTot": {
+                    "summary": "Renouvellement trop tôt",
+                    "value": {
+                      "type": "/erreurs/trop-tot",
+                      "title": "Le prochain renouvellement n'est pas encore possible.",
+                      "detail": "Possible à partir du 04/01/2027.",
+                      "status": 409
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "410": {
+            "$ref": "#/components/responses/PlusValable"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "pharmacie": {
+        "type": "oauth2",
+        "description": "Un client OAuth par pharmacie. Le secret reste dans le coffre du back PharmaRelais.",
+        "flows": {
+          "clientCredentials": {
+            "tokenUrl": "https://auth.medislot.test/oauth2/token",
+            "scopes": {
+              "prescriptions:read": "Retrouver une ordonnance par son code",
+              "prescriptions:dispense": "Enregistrer une délivrance"
+            }
+          }
+        }
+      }
+    },
+    "parameters": {
+      "OrdonnanceId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "Identifiant UUID de l'ordonnance.",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "IdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": true,
+        "description": "Clé d'idempotence de la délivrance. Une clé par délivrance, y compris chaque mois renouvelé.",
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    },
+    "schemas": {
+      "CodeSeul": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code"],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-HJ-NP-Z2-9]{12}$",
+            "description": "12 caractères, sans 0, O, 1 ni I."
+          }
+        }
+      },
+      "Dispense": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "pharmacienRpps"],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-HJ-NP-Z2-9]{12}$"
+          },
+          "pharmacienRpps": {
+            "type": "string",
+            "pattern": "^[0-9]{11}$",
+            "description": "RPPS du pharmacien qui valide, recopié depuis la session PharmaRelais."
+          }
+        }
+      },
+      "Patient": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["nom", "prenom", "dateNaissance"],
+        "properties": {
+          "nom": { "type": "string" },
+          "prenom": { "type": "string" },
+          "dateNaissance": { "type": "string", "format": "date" }
+        }
+      },
+      "Prescripteur": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Lecture seule. Jamais accepté dans une requête.",
+        "required": ["nom", "specialite", "rpps"],
+        "properties": {
+          "nom": { "type": "string" },
+          "specialite": { "type": "string" },
+          "rpps": { "type": "string" }
+        }
+      },
+      "LigneOrdonnance": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["medicament", "posologie", "duree"],
+        "properties": {
+          "medicament": { "type": "string" },
+          "posologie": { "type": "string" },
+          "duree": { "type": "string" }
+        }
+      },
+      "Renouvellement": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["total", "effectuees", "prochaineDes"],
+        "properties": {
+          "total": { "type": "integer", "minimum": 1 },
+          "effectuees": { "type": "integer", "minimum": 0 },
+          "prochaineDes": { "type": "string", "format": "date" }
+        }
+      },
+      "OrdonnanceComptoir": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "patient", "prescripteur", "emiseLe", "valableJusquAu", "lignes", "renouvellement"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "patient": { "$ref": "#/components/schemas/Patient" },
+          "prescripteur": { "$ref": "#/components/schemas/Prescripteur" },
+          "emiseLe": { "type": "string", "format": "date" },
+          "valableJusquAu": { "type": "string", "format": "date" },
+          "lignes": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/LigneOrdonnance" }
+          },
+          "renouvellement": { "$ref": "#/components/schemas/Renouvellement" }
+        }
+      },
+      "Delivrance": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "statut", "numero", "restantes", "delivreeLe"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "statut": { "type": "string", "enum": ["DELIVREE", "A_RENOUVELER"] },
+          "numero": { "type": "integer", "minimum": 1 },
+          "restantes": { "type": "integer", "minimum": 0 },
+          "delivreeLe": { "type": "string", "format": "date-time" },
+          "prochaineDes": { "type": "string", "format": "date" }
+        }
+      },
+      "Probleme": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "title", "status"],
+        "properties": {
+          "type": { "type": "string" },
+          "title": { "type": "string" },
+          "status": { "type": "integer" },
+          "detail": { "type": "string" }
+        }
+      }
+    },
+    "responses": {
+      "Invalide": {
+        "description": "Corps, identifiant ou clé d'idempotence refusé.",
+        "content": {
+          "application/problem+json": {
+            "schema": { "$ref": "#/components/schemas/Probleme" },
+            "examples": {
+              "invalide": {
+                "value": {
+                  "type": "/erreurs/invalide",
+                  "title": "Demande invalide",
+                  "status": 400
+                }
+              }
+            }
+          }
+        }
+      },
+      "Jeton": {
+        "description": "Jeton Bearer absent ou invalide.",
+        "content": {
+          "application/problem+json": {
+            "schema": { "$ref": "#/components/schemas/Probleme" },
+            "examples": {
+              "jeton": {
+                "value": {
+                  "type": "/erreurs/jeton",
+                  "title": "Jeton d'accès invalide.",
+                  "status": 401
+                }
+              }
+            }
+          }
+        }
+      },
+      "Introuvable": {
+        "description": "Aucun code ne correspond.",
+        "content": {
+          "application/problem+json": {
+            "schema": { "$ref": "#/components/schemas/Probleme" },
+            "examples": {
+              "introuvable": {
+                "value": {
+                  "type": "/erreurs/introuvable",
+                  "title": "Aucune ordonnance ne correspond à ce code.",
+                  "status": 404
+                }
+              }
+            }
+          }
+        }
+      },
+      "DejaDelivree": {
+        "description": "Ordonnance déjà délivrée. Ni le lieu ni l'heure ne sont indiqués.",
+        "content": {
+          "application/problem+json": {
+            "schema": { "$ref": "#/components/schemas/Probleme" },
+            "examples": {
+              "dejaDelivree": {
+                "value": {
+                  "type": "/erreurs/deja-delivree",
+                  "title": "Cette ordonnance a déjà été délivrée.",
+                  "status": 409
+                }
+              }
+            }
+          }
+        }
+      },
+      "PlusValable": {
+        "description": "Ordonnance expirée ou annulée par le prescripteur. Le motif médical n'est pas transmis.",
+        "content": {
+          "application/problem+json": {
+            "schema": { "$ref": "#/components/schemas/Probleme" },
+            "examples": {
+              "expiree": {
+                "summary": "Validité de trois mois dépassée",
+                "value": {
+                  "type": "/erreurs/expiree",
+                  "title": "Cette ordonnance n'est plus valable.",
+                  "status": 410
+                }
+              },
+              "annulee": {
+                "summary": "Annulée par le prescripteur",
+                "value": {
+                  "type": "/erreurs/annulee",
+                  "title": "Le prescripteur a annulé cette ordonnance.",
+                  "detail": "Ne délivrez pas. Orientez le patient vers son médecin.",
+                  "status": 410
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
